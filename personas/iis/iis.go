@@ -4,7 +4,7 @@ import (
 	"io"
 	"net/http"
 
-	"decoyhttp"
+	"github.com/m7medVision/decoyhttp"
 )
 
 const (

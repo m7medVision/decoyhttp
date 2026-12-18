@@ -1,4 +1,4 @@
-module decoyhttp
+module github.com/m7medVision/decoyhttp
 
 go 1.24
 

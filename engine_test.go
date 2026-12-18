@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"decoyhttp"
+	"github.com/m7medVision/decoyhttp"
 )
 
 type stubEmulator struct {

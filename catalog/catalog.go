@@ -7,9 +7,9 @@ import (
 	"sort"
 	"strings"
 
-	"decoyhttp"
-	cve2026142748 "decoyhttp/emulators/CVE-2026-142748"
-	"decoyhttp/personas/iis"
+	"github.com/m7medVision/decoyhttp"
+	cve2026142748 "github.com/m7medVision/decoyhttp/emulators/CVE-2026-142748"
+	"github.com/m7medVision/decoyhttp/personas/iis"
 )
 
 type Config struct {

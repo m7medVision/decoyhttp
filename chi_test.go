@@ -7,9 +7,8 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
-
-	"decoyhttp"
-	"decoyhttp/internal/testutil/rawhttp"
+	"github.com/m7medVision/decoyhttp"
+	"github.com/m7medVision/decoyhttp/internal/testutil/rawhttp"
 )
 
 func TestChiMiddleware(t *testing.T) {

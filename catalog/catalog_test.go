@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"decoyhttp"
-	"decoyhttp/catalog"
-	cve2026142748 "decoyhttp/emulators/CVE-2026-142748"
-	"decoyhttp/internal/testutil/rawhttp"
-	"decoyhttp/personas/iis"
+	"github.com/m7medVision/decoyhttp"
+	"github.com/m7medVision/decoyhttp/catalog"
+	cve2026142748 "github.com/m7medVision/decoyhttp/emulators/CVE-2026-142748"
+	"github.com/m7medVision/decoyhttp/internal/testutil/rawhttp"
+	"github.com/m7medVision/decoyhttp/personas/iis"
 )
 
 const exploitTarget = `/(X(A))/:%E2%80%9D,1)%E2%80%A8Shared%20Sub%20New%E2%80%A8r.AppendHeader(%E2%80%9CX-Marker%E2%80%9D,%E2%80%9Cabcdefghijkl%E2%80%9D)%E2%80%A8/.../Windows/WinSxS/x/default.aspx`
