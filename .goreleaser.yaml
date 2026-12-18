@@ -33,6 +33,11 @@ archives:
 checksum:
   name_template: checksums.txt
 
+# release-please creates the release and its notes; goreleaser only attaches
+# artifacts to it. This is also goreleaser's default, stated here on purpose.
+release:
+  mode: keep-existing
+
 sboms:
   - artifacts: archive
 

@@ -1,8 +1,20 @@
 name: release
 
+# Two triggers:
+#   - a human pushes a v* tag;
+#   - release-please creates the tag and calls this workflow, because a tag
+#     created with GITHUB_TOKEN does not start workflow runs.
+# Either way the tag comes from RELEASE_TAG, never from github.ref_name.
+
 on:
   push:
     tags: ["v*"]
+  workflow_call:
+    inputs:
+      tag:
+        description: version tag to release, for example v1.2.3
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -15,16 +27,18 @@ jobs:
       contents: write # create the GitHub release
       id-token: write # keyless cosign signing
       packages: write # push the image to ghcr.io
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.tag || github.ref_name }}
           fetch-depth: 0
 
       - name: Verify the tag is a release version
         run: |
-          tag="${GITHUB_REF_NAME}"
-          if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
-            echo "::error::${tag} is not vMAJOR.MINOR.PATCH[-prerelease]; the Go module proxy will not serve it"
+          if ! printf '%s' "${RELEASE_TAG}" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::${RELEASE_TAG} is not vMAJOR.MINOR.PATCH[-prerelease]; the Go module proxy will not serve it"
             exit 1
           fi
 
@@ -56,8 +70,8 @@ jobs:
         run: echo "$(dirname "${{ steps.syft.outputs.cmd }}")" >> "${GITHUB_PATH}"
 
       # GoReleaser builds the binaries, archives them with SBOMs, signs the
-      # checksum file, creates the GitHub release, and pushes the multi-arch
-      # image with its own SBOM attached.
+      # checksum file, attaches everything to the existing release, and pushes
+      # the multi-arch image with its own SBOM attached.
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           distribution: goreleaser
@@ -69,9 +83,9 @@ jobs:
       - name: Sign the container image tags
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY}"
-          cosign sign --yes "${image}:${GITHUB_REF_NAME}"
-          if [[ ! "${GITHUB_REF_NAME}" =~ - ]]; then
-            cosign sign --yes "${image}:${GITHUB_REF_NAME%%.*}"
+          cosign sign --yes "${image}:${RELEASE_TAG}"
+          if [[ ! "${RELEASE_TAG}" =~ - ]]; then
+            cosign sign --yes "${image}:${RELEASE_TAG%%.*}"
             cosign sign --yes "${image}:latest"
           fi
 
@@ -80,7 +94,7 @@ jobs:
         run: |
           # The proxy escapes uppercase letters as !lowercase in module paths.
           module=$(printf 'github.com/%s' "${GITHUB_REPOSITORY}" | sed 's/\([A-Z]\)/!\L\1/g')
-          url="https://proxy.golang.org/${module}/@v/${GITHUB_REF_NAME}.info"
+          url="https://proxy.golang.org/${module}/@v/${RELEASE_TAG}.info"
           for _ in $(seq 1 10); do
             if curl -fsS "$url"; then
               echo
@@ -88,4 +102,4 @@ jobs:
             fi
             sleep 30
           done
-          echo "::warning::the module proxy has not indexed ${GITHUB_REF_NAME} yet; go get will work once it does"
+          echo "::warning::the module proxy has not indexed ${RELEASE_TAG} yet; go get will work once it does"
