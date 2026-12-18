@@ -1,0 +1,91 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: build, sign, publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the GitHub release
+      id-token: write # keyless cosign signing
+      packages: write # push the image to ghcr.io
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Verify the tag is a release version
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::${tag} is not vMAJOR.MINOR.PATCH[-prerelease]; the Go module proxy will not serve it"
+            exit 1
+          fi
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: true
+
+      # The release must never be cut from code the CI gates would reject.
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      # GoReleaser shells out to syft for the archive SBOMs.
+      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        id: syft
+        with:
+          syft-version: v1.58.0
+      - name: Put syft on PATH
+        run: echo "$(dirname "${{ steps.syft.outputs.cmd }}")" >> "${GITHUB_PATH}"
+
+      # GoReleaser builds the binaries, archives them with SBOMs, signs the
+      # checksum file, creates the GitHub release, and pushes the multi-arch
+      # image with its own SBOM attached.
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.20.6
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Sign the container image tags
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY}"
+          cosign sign --yes "${image}:${GITHUB_REF_NAME}"
+          if [[ ! "${GITHUB_REF_NAME}" =~ - ]]; then
+            cosign sign --yes "${image}:${GITHUB_REF_NAME%%.*}"
+            cosign sign --yes "${image}:latest"
+          fi
+
+      - name: Confirm the Go module proxy serves the release
+        continue-on-error: true
+        run: |
+          # The proxy escapes uppercase letters as !lowercase in module paths.
+          module=$(printf 'github.com/%s' "${GITHUB_REPOSITORY}" | sed 's/\([A-Z]\)/!\L\1/g')
+          url="https://proxy.golang.org/${module}/@v/${GITHUB_REF_NAME}.info"
+          for _ in $(seq 1 10); do
+            if curl -fsS "$url"; then
+              echo
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::warning::the module proxy has not indexed ${GITHUB_REF_NAME} yet; go get will work once it does"

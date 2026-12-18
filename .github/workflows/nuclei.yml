@@ -1,0 +1,82 @@
+name: nuclei-verification
+
+on:
+  pull_request:
+  push:
+    tags: ["v*"]
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nuclei-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  nuclei:
+    name: scan the local decoy with pinned Nuclei
+    runs-on: ubuntu-latest
+    env:
+      NUCLEI_VERSION: "3.11.1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: true
+
+      - name: Build the decoy server
+        run: go build -o dist/decoyhttp ./cmd/decoyhttp
+
+      - name: Install pinned Nuclei
+        run: |
+          base="https://github.com/projectdiscovery/nuclei/releases/download/v${NUCLEI_VERSION}"
+          curl -fsSLO "${base}/nuclei_${NUCLEI_VERSION}_linux_amd64.zip"
+          curl -fsSLO "${base}/nuclei_${NUCLEI_VERSION}_checksums.txt"
+          sha256sum --ignore-missing --check "nuclei_${NUCLEI_VERSION}_checksums.txt"
+          mkdir -p "${RUNNER_TEMP}/bin"
+          unzip -o "nuclei_${NUCLEI_VERSION}_linux_amd64.zip" nuclei -d "${RUNNER_TEMP}/bin"
+          echo "${RUNNER_TEMP}/bin" >> "${GITHUB_PATH}"
+
+      - name: Start the decoy server on loopback
+        run: |
+          ./dist/decoyhttp -addr 127.0.0.1:8080 > server.log 2>&1 &
+          for _ in $(seq 1 40); do
+            if curl -fsS -o /dev/null http://127.0.0.1:8080/; then
+              exit 0
+            fi
+            sleep 0.25
+          done
+          echo "::error::decoy server never accepted connections"
+          cat server.log
+          exit 1
+
+      - name: Scan it with the verification template
+        run: |
+          nuclei -u http://127.0.0.1:8080 \
+            -t testdata/nuclei/CVE-2026-142748.yaml \
+            -disable-update-check -no-color -silent -jsonl \
+            -o nuclei-results.jsonl
+          if ! grep -q '"template-id":"CVE-2026-142748"' nuclei-results.jsonl; then
+            echo "::error::nuclei did not match the decoy"
+            cat nuclei-results.jsonl
+            exit 1
+          fi
+          if ! grep -q '"msg":"decoy hit"' server.log; then
+            echo "::error::the server logged no hit event for the matched request"
+            cat server.log
+            exit 1
+          fi
+
+      - name: Upload the evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nuclei-verification
+          path: |
+            nuclei-results.jsonl
+            server.log
+          if-no-files-found: warn

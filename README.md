@@ -9,6 +9,22 @@ Framework pre-authentication RCE detection surface.
 The middleware returns synthetic responses, records hits, and never executes
 attacker input, reads files, or makes outbound requests.
 
+## Install
+
+```sh
+go get github.com/m7medVision/decoyhttp
+```
+
+The standalone decoy server ships as a signed binary and container image with
+each `vX.Y.Z` tag:
+
+```sh
+docker run --rm -p 8080:8080 ghcr.io/m7medvision/decoyhttp:vX.Y.Z
+```
+
+See [docs/CI.md](docs/CI.md) for the release pipeline and how to verify a
+download.
+
 ## Configuration
 
 ```go
@@ -79,9 +95,13 @@ decoyhttp/                 core contract, engine, response boundary
 emulators/CVE-2026-142748/ one vulnerability emulator
 personas/iis/              IIS/ASP.NET fingerprint and standalone pages
 catalog/                   vulnerability ID to profile resolution
+cmd/decoyhttp/             standalone decoy server, the released binary
 internal/testutil/rawhttp/ raw HTTP test helpers
 examples/CVE-2026-142748/  standalone verification server
+testdata/nuclei/           verification template run by CI
 docs/DESIGN.md             architecture and safety invariants
+docs/CI.md                 pipeline, gates, release flow
+architecture_test.go       dependency rule and safety invariants as a test
 ```
 
 The canonical vulnerability ID is used in the directory, configuration,

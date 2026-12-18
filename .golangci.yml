@@ -1,0 +1,29 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+    - noctx
+    - unconvert
+    - wastedassign
+  exclusions:
+    rules:
+      # Tests and their helpers dial sockets and start processes on purpose.
+      - path: _test\.go
+        linters:
+          - bodyclose
+          - noctx
+      - path: internal/testutil/
+        linters:
+          - bodyclose
+          - noctx
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
