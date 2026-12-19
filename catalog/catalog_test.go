@@ -5,12 +5,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/m7medVision/decoyhttp"
 	"github.com/m7medVision/decoyhttp/catalog"
 	cve2026142748 "github.com/m7medVision/decoyhttp/emulators/CVE-2026-142748"
+	"github.com/m7medVision/decoyhttp/emulators/EXPOSURE-ENV-FILE"
+	"github.com/m7medVision/decoyhttp/emulators/EXPOSURE-GIT-CONFIG"
 	"github.com/m7medVision/decoyhttp/internal/testutil/rawhttp"
 	"github.com/m7medVision/decoyhttp/personas/iis"
 )
@@ -18,7 +21,7 @@ import (
 const exploitTarget = `/(X(A))/:%E2%80%9D,1)%E2%80%A8Shared%20Sub%20New%E2%80%A8r.AppendHeader(%E2%80%9CX-Marker%E2%80%9D,%E2%80%9Cabcdefghijkl%E2%80%9D)%E2%80%A8/.../Windows/WinSxS/x/default.aspx`
 
 func TestIDs(t *testing.T) {
-	want := []string{cve2026142748.ID}
+	want := []string{cve2026142748.ID, exposureenvfile.ID, exposuregitconfig.ID}
 	if got := catalog.IDs(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("IDs = %#v, want %#v", got, want)
 	}
@@ -55,6 +58,7 @@ func TestMiddlewareRejectsInvalidConfiguration(t *testing.T) {
 	}{
 		{name: "empty vulnerability", cfg: catalog.Config{Enabled: true}, want: "vulnerability is required"},
 		{name: "unknown vulnerability", cfg: catalog.Config{Enabled: true, Vulnerability: "CVE-0000-0000"}, want: "unknown vulnerability"},
+		{name: "invalid canary", cfg: catalog.Config{Enabled: true, Vulnerability: exposureenvfile.ID, Canary: "bad canary"}, want: "canary must be"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := catalog.Middleware(tc.cfg)
@@ -97,5 +101,88 @@ func TestMiddlewareUsesConfiguredVulnerability(t *testing.T) {
 	}
 	if hits != 1 {
 		t.Fatalf("hits = %d, want 1", hits)
+	}
+}
+
+func TestResolveExposureProfile(t *testing.T) {
+	resolved, err := catalog.Resolve(catalog.Config{
+		Enabled:       true,
+		Vulnerability: exposuregitconfig.ID,
+		Canary:        "dcy_custom_canary_1234",
+	})
+	if err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	if resolved.ID != exposuregitconfig.ID || resolved.Canary != "dcy_custom_canary_1234" {
+		t.Fatalf("resolved = %#v", resolved)
+	}
+	if got := resolved.Persona.Headers.Get("Server"); got != "nginx/1.24.0" {
+		t.Fatalf("Server = %q", got)
+	}
+	if resolved.Handler == nil || resolved.Middleware == nil || resolved.ErrorPage == "" {
+		t.Fatal("resolved profile is incomplete")
+	}
+}
+
+func TestMiddlewareHoneytokenServesCanaryAndHit(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		id     string
+		target string
+	}{
+		{name: "git config", id: exposuregitconfig.ID, target: "/.git/config"},
+		{name: "env file", id: exposureenvfile.ID, target: "/.env"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const canary = "dcy_test_canary_abcdef"
+			var hits []decoyhttp.Hit
+			middleware, err := catalog.Middleware(
+				catalog.Config{Enabled: true, Vulnerability: tc.id, Canary: canary},
+				decoyhttp.WithOnHit(func(hit decoyhttp.Hit) { hits = append(hits, hit) }),
+			)
+			if err != nil {
+				t.Fatalf("Middleware: %v", err)
+			}
+			server := httptest.NewServer(middleware(http.NotFoundHandler()))
+			defer server.Close()
+
+			resp, body := rawhttp.Get(t, server.URL, tc.target)
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("status = %d, want 200", resp.StatusCode)
+			}
+			if got := resp.Header.Get("Server"); got != "nginx/1.24.0" {
+				t.Fatalf("Server = %q", got)
+			}
+			if !strings.Contains(body, canary) {
+				t.Fatalf("body missing canary %q:\n%s", canary, body)
+			}
+			if len(hits) != 1 || hits[0].Emulator.ID != tc.id || hits[0].Canary != canary {
+				t.Fatalf("hits = %#v", hits)
+			}
+		})
+	}
+}
+
+func TestMiddlewareGeneratesCanaryWhenUnset(t *testing.T) {
+	var hit decoyhttp.Hit
+	middleware, err := catalog.Middleware(
+		catalog.Config{Enabled: true, Vulnerability: exposuregitconfig.ID},
+		decoyhttp.WithOnHit(func(got decoyhttp.Hit) { hit = got }),
+	)
+	if err != nil {
+		t.Fatalf("Middleware: %v", err)
+	}
+	server := httptest.NewServer(middleware(http.NotFoundHandler()))
+	defer server.Close()
+
+	resp, body := rawhttp.Get(t, server.URL, "/.git/config")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	if !regexp.MustCompile(`^dcy_git_[0-9a-f]{32}$`).MatchString(hit.Canary) {
+		t.Fatalf("generated canary = %q", hit.Canary)
+	}
+	if !strings.Contains(body, hit.Canary) {
+		t.Fatalf("body missing generated canary %q", hit.Canary)
 	}
 }

@@ -3,6 +3,7 @@ package decoyhttp
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -22,6 +23,7 @@ type Engine struct {
 	persona  Persona
 	emulator Emulator
 	info     Info
+	canary   string
 	onHit    func(Hit)
 	onError  func(error)
 }
@@ -43,6 +45,10 @@ func New(persona Persona, emulator Emulator, opts ...Option) (*Engine, error) {
 	if err := validateHeaders(persona.Headers); err != nil {
 		return nil, fmt.Errorf("decoyhttp: persona: %w", err)
 	}
+	canary, err := readCanary(emulator)
+	if err != nil {
+		return nil, err
+	}
 
 	engine := &Engine{
 		persona: Persona{
@@ -51,6 +57,7 @@ func New(persona Persona, emulator Emulator, opts ...Option) (*Engine, error) {
 		},
 		emulator: emulator,
 		info:     info,
+		canary:   canary,
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -107,16 +114,22 @@ func (e *Engine) notifyHit(r *http.Request) {
 		return
 	}
 	path := ""
+	rawQuery := ""
 	if r.URL != nil {
 		path = r.URL.Path
+		rawQuery = r.URL.RawQuery
 	}
 	hit := Hit{
 		Time:       time.Now(),
 		Emulator:   e.info,
 		Method:     r.Method,
 		Path:       path,
+		RawQuery:   rawQuery,
 		RemoteAddr: r.RemoteAddr,
+		ClientIP:   clientIP(r.RemoteAddr),
 		UserAgent:  r.UserAgent(),
+		Referer:    r.Referer(),
+		Canary:     e.canary,
 	}
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -124,6 +137,14 @@ func (e *Engine) notifyHit(r *http.Request) {
 		}
 	}()
 	e.onHit(hit)
+}
+
+func clientIP(remoteAddr string) string {
+	host, _, err := net.SplitHostPort(remoteAddr)
+	if err == nil {
+		return host
+	}
+	return strings.Trim(remoteAddr, "[]")
 }
 
 func (e *Engine) reportError(err error) {
@@ -143,4 +164,17 @@ func readInfo(emulator Emulator) (info Info, err error) {
 		}
 	}()
 	return emulator.Info(), nil
+}
+
+func readCanary(emulator Emulator) (canary string, err error) {
+	provider, ok := emulator.(CanaryEmulator)
+	if !ok {
+		return "", nil
+	}
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("decoyhttp: emulator CanaryToken panicked: %v", recovered)
+		}
+	}()
+	return provider.CanaryToken(), nil
 }

@@ -18,6 +18,8 @@ type stubEmulator struct {
 	panicInfo    bool
 	panicMatch   bool
 	panicEmulate bool
+	panicCanary  bool
+	canary       string
 	infoCalls    int
 	matchCalls   int
 	emulateCalls int
@@ -29,6 +31,13 @@ func (s *stubEmulator) Info() decoyhttp.Info {
 		panic("info panic")
 	}
 	return s.info
+}
+
+func (s *stubEmulator) CanaryToken() string {
+	if s.panicCanary {
+		panic("canary panic")
+	}
+	return s.canary
 }
 
 func (s *stubEmulator) Match(r *http.Request) bool {
@@ -86,6 +95,7 @@ func TestNewRejectsInvalidConfiguration(t *testing.T) {
 		{name: "empty ID", emulator: &stubEmulator{info: decoyhttp.Info{Name: "test"}}, want: "emulator ID is required"},
 		{name: "empty name", emulator: &stubEmulator{info: decoyhttp.Info{ID: "CVE-TEST"}}, want: "emulator name is required"},
 		{name: "info panic", emulator: &stubEmulator{panicInfo: true}, want: "Info panicked"},
+		{name: "canary panic", emulator: &stubEmulator{info: decoyhttp.Info{ID: "CVE-TEST", Name: "test"}, panicCanary: true}, want: "CanaryToken panicked"},
 		{name: "invalid persona header name", persona: decoyhttp.Persona{Headers: http.Header{"Bad Header": {"value"}}}, emulator: matchingStub("x"), want: "invalid header name"},
 		{name: "invalid persona header value", persona: decoyhttp.Persona{Headers: http.Header{"X-Test": {"a\r\nb"}}}, emulator: matchingStub("x"), want: "invalid value"},
 		{name: "managed persona header", persona: decoyhttp.Persona{Headers: http.Header{"Content-Length": {"1"}}}, emulator: matchingStub("x"), want: "managed by net/http"},
@@ -102,6 +112,7 @@ func TestNewRejectsInvalidConfiguration(t *testing.T) {
 
 func TestEngineInterceptsAndAppliesPersonaHeaders(t *testing.T) {
 	emulator := matchingStub("decoy")
+	emulator.canary = "dcy_testtoken"
 	persona := decoyhttp.Persona{
 		Name: "iis",
 		Headers: http.Header{
@@ -119,9 +130,10 @@ func TestEngineInterceptsAndAppliesPersonaHeaders(t *testing.T) {
 		nextCalled = true
 	}))
 
-	req := httptest.NewRequest(http.MethodGet, "http://example.test/probe", nil)
+	req := httptest.NewRequest(http.MethodGet, "http://example.test/probe?token=abc", nil)
 	req.RemoteAddr = "203.0.113.9:4321"
 	req.Header.Set("User-Agent", "scanner/1.0")
+	req.Header.Set("Referer", "http://example.test/")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
@@ -149,11 +161,14 @@ func TestEngineInterceptsAndAppliesPersonaHeaders(t *testing.T) {
 	if gotHit.Emulator != emulator.info {
 		t.Fatalf("hit emulator = %#v, want %#v", gotHit.Emulator, emulator.info)
 	}
-	if gotHit.Method != http.MethodGet || gotHit.Path != "/probe" {
-		t.Fatalf("hit method/path = %s %s", gotHit.Method, gotHit.Path)
+	if gotHit.Method != http.MethodGet || gotHit.Path != "/probe" || gotHit.RawQuery != "token=abc" {
+		t.Fatalf("hit method/path/query = %s %s %q", gotHit.Method, gotHit.Path, gotHit.RawQuery)
 	}
-	if gotHit.RemoteAddr != "203.0.113.9:4321" || gotHit.UserAgent != "scanner/1.0" {
-		t.Fatalf("hit remote/ua = %q %q", gotHit.RemoteAddr, gotHit.UserAgent)
+	if gotHit.RemoteAddr != "203.0.113.9:4321" || gotHit.ClientIP != "203.0.113.9" || gotHit.UserAgent != "scanner/1.0" {
+		t.Fatalf("hit remote/ip/ua = %q %q %q", gotHit.RemoteAddr, gotHit.ClientIP, gotHit.UserAgent)
+	}
+	if gotHit.Referer != "http://example.test/" || gotHit.Canary != "dcy_testtoken" {
+		t.Fatalf("hit referer/canary = %q %q", gotHit.Referer, gotHit.Canary)
 	}
 	if emulator.infoCalls != 1 {
 		t.Fatalf("Info calls = %d, want 1", emulator.infoCalls)

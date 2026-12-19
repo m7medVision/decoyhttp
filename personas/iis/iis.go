@@ -22,6 +22,17 @@ const (
 `
 )
 
+// BadRequestPage returns the IIS-styled body used for server-level parse
+// errors that never reach the decoy middleware.
+func BadRequestPage() string {
+	return `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>400 - Bad Request</title></head>
+<body><h1>HTTP Error 400.0 - Bad Request</h1><p>The request cannot be understood by the server.</p></body>
+</html>
+`
+}
+
 func NewPersona() decoyhttp.Persona {
 	return decoyhttp.Persona{
 		Name: "iis-aspnet-framework-48",

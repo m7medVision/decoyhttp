@@ -1,7 +1,11 @@
 package main_test
 
 import (
+	"encoding/json"
+	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -37,6 +41,79 @@ func TestServerEmulatesConfiguredVulnerability(t *testing.T) {
 	}
 	if !strings.Contains(body, "NEMESIIS-RCE:") {
 		t.Fatalf("exploit body = %q, want the synthetic NemesIIS body", body)
+	}
+}
+
+type hookEvent struct {
+	Event    string `json:"event"`
+	Emulator struct {
+		ID string `json:"id"`
+	} `json:"emulator"`
+	Path    string   `json:"path"`
+	Canary  string   `json:"canary_token"`
+	Signals []string `json:"signals"`
+}
+
+func TestServerHoneytokenWebhookAndCanaryReplay(t *testing.T) {
+	const canary = "dcy_cmd_test_token_1234"
+	events := make(chan hookEvent, 4)
+	hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var event hookEvent
+		if err := json.NewDecoder(r.Body).Decode(&event); err != nil {
+			t.Errorf("decode webhook payload: %v", err)
+		}
+		events <- event
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer hook.Close()
+
+	addr := startServer(t,
+		"-vulnerability=EXPOSURE-GIT-CONFIG",
+		"-canary="+canary,
+		"-webhook-url="+hook.URL,
+	)
+
+	resp, body := rawhttp.Get(t, "http://"+addr, "/.git/config")
+	if resp.StatusCode != http.StatusOK || !strings.Contains(body, canary) {
+		t.Fatalf("git config response = %d %q, want canary", resp.StatusCode, body)
+	}
+	if got := resp.Header.Get("Server"); got != "nginx/1.24.0" {
+		t.Fatalf("Server = %q, want nginx persona", got)
+	}
+
+	first := waitEvent(t, events)
+	if first.Event != "decoy.hit" || first.Emulator.ID != "EXPOSURE-GIT-CONFIG" ||
+		first.Path != "/.git/config" || first.Canary != canary {
+		t.Fatalf("first webhook event = %#v", first)
+	}
+
+	req, err := http.NewRequest(http.MethodGet, "http://"+addr+"/", nil)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+canary)
+	client := &http.Client{Timeout: 3 * time.Second}
+	replayResp, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("canary replay request: %v", err)
+	}
+	_, _ = io.Copy(io.Discard, replayResp.Body)
+	_ = replayResp.Body.Close()
+
+	second := waitEvent(t, events)
+	if second.Event != "canary.replay" || second.Emulator.ID != "CANARY-REPLAY" || second.Canary != canary {
+		t.Fatalf("second webhook event = %#v", second)
+	}
+}
+
+func waitEvent(t *testing.T, events <-chan hookEvent) hookEvent {
+	t.Helper()
+	select {
+	case event := <-events:
+		return event
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for webhook event")
+		return hookEvent{}
 	}
 }
 
