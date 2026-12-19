@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/m7medVision/decoyhttp/compare/v0.1.1...v0.1.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **release:** lowercase the image reference for cosign ([e4d244f](https://github.com/m7medVision/decoyhttp/commit/e4d244f4fdbce12106578af572c5c722a2d2dba7))
+
 ## [0.1.1](https://github.com/m7medVision/decoyhttp/compare/v0.1.0...v0.1.1) (2026-12-19)
 
 
