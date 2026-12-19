@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/m7medVision/decoyhttp/emulators/EXPOSURE-GIT-CONFIG"
+	exposuregitconfig "github.com/m7medVision/decoyhttp/emulators/EXPOSURE-GIT-CONFIG"
 	"github.com/m7medVision/decoyhttp/internal/testutil/rawhttp"
 )
 

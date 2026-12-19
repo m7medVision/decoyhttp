@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/m7medVision/decoyhttp/emulators/EXPOSURE-ENV-FILE"
+	exposureenvfile "github.com/m7medVision/decoyhttp/emulators/EXPOSURE-ENV-FILE"
 	"github.com/m7medVision/decoyhttp/internal/testutil/rawhttp"
 )
 

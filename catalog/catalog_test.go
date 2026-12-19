@@ -12,8 +12,8 @@ import (
 	"github.com/m7medVision/decoyhttp"
 	"github.com/m7medVision/decoyhttp/catalog"
 	cve2026142748 "github.com/m7medVision/decoyhttp/emulators/CVE-2026-142748"
-	"github.com/m7medVision/decoyhttp/emulators/EXPOSURE-ENV-FILE"
-	"github.com/m7medVision/decoyhttp/emulators/EXPOSURE-GIT-CONFIG"
+	exposureenvfile "github.com/m7medVision/decoyhttp/emulators/EXPOSURE-ENV-FILE"
+	exposuregitconfig "github.com/m7medVision/decoyhttp/emulators/EXPOSURE-GIT-CONFIG"
 	"github.com/m7medVision/decoyhttp/internal/testutil/rawhttp"
 	"github.com/m7medVision/decoyhttp/personas/iis"
 )

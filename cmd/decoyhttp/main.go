@@ -92,7 +92,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	var handler http.Handler = resolved.Middleware(resolved.Handler)
+	handler := resolved.Middleware(resolved.Handler)
 	if resolved.Canary != "" {
 		handler = detect.CanaryWatcher(resolved.Canary, deliver, handler)
 	}
@@ -106,7 +106,8 @@ func main() {
 		IdleTimeout:       60 * time.Second,
 	}
 
-	listener, err := net.Listen("tcp", *addr)
+	var listenConfig net.ListenConfig
+	listener, err := listenConfig.Listen(context.Background(), "tcp", *addr)
 	if err != nil {
 		logger.Error("listen failed", "error", err)
 		os.Exit(1)
