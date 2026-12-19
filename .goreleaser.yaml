@@ -42,8 +42,14 @@ sboms:
   - artifacts: archive
 
 signs:
-  - artifacts: checksum
-    args: ["--yes", "--upload=false"]
+  - cmd: cosign
+    artifacts: checksum
+    signature: "${artifact}.sigstore.json"
+    args:
+      - sign-blob
+      - "--bundle=${signature}"
+      - "${artifact}"
+      - "--yes"
 
 dockers_v2:
   - images:

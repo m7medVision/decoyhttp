@@ -19,7 +19,7 @@ The standalone decoy server ships as a signed binary and container image with
 each `vX.Y.Z` tag:
 
 ```sh
-docker run --rm -p 8080:8080 ghcr.io/m7medvision/decoyhttp:v0.1.0
+docker run --rm -p 8080:8080 ghcr.io/m7medvision/decoyhttp:v0.1.1
 ```
 
 ## Configuration
