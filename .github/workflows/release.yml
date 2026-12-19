@@ -82,7 +82,8 @@ jobs:
 
       - name: Sign the container image tags
         run: |
-          image="ghcr.io/${GITHUB_REPOSITORY}"
+          # GHCR image names are lowercase; cosign rejects uppercase references.
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
           cosign sign --yes "${image}:${RELEASE_TAG}"
           if [[ ! "${RELEASE_TAG}" =~ - ]]; then
             cosign sign --yes "${image}:${RELEASE_TAG%%.*}"
