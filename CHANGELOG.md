@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.0](https://github.com/m7medVision/decoyhttp/compare/v0.1.2...v0.2.0) (2026-12-19)
+
+
+### Features
+
+* add honeytoken emulators, detection, and webhook delivery ([49d5f07](https://github.com/m7medVision/decoyhttp/commit/49d5f07c3b92cb3dbadb3db6448fd2b1ac9752e7))
+
+
+### Bug Fixes
+
+* satisfy golangci-lint formatting and noctx checks ([867a453](https://github.com/m7medVision/decoyhttp/commit/867a453ccc34736a95680b50fd5884bd1bbb1d91))
+
 ## [0.1.2](https://github.com/m7medVision/decoyhttp/compare/v0.1.1...v0.1.2) (2026-12-19)
 
 
