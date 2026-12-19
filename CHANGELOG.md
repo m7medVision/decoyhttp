@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/m7medVision/decoyhttp/compare/v0.1.0...v0.1.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **release:** sign checksums with cosign ([917307a](https://github.com/m7medVision/decoyhttp/commit/917307a7e5e7880f124c37925487290f1900a3d6))
+
 ## 0.1.0 (2026-12-18)
 
 
